@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4Ruy GeoAudit — Monitor Web de Discrepancias (Satélite vs. Campo)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230052FF'/%3E%3Ctext x='16' y='21' font-family='Arial' font-size='14' font-weight='bold' fill='white' text-anchor='middle'%3E4R%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <a href="https://www.4ruy.com/" target="_blank" rel="noopener noreferrer" style="background:#ffffff; border-radius:7px; padding:3px 9px; display:inline-flex; align-items:center; text-decoration:none;" title="4Ruy.com">
+          <img src="https://www.4ruy.com/wp-content/uploads/2026/10/4Ruy-logo-fondos-claros-300x150.png" alt="4Ruy" style="height:26px; width:auto; display:block;" />
+        </a>
+        <div class="brand-text">
+          <h1 id="t-app-title">GeoAudit — Monitor de Discrepancias</h1>
+          <span id="t-app-sub">Satélite vs. Muestreos de Campo · 0 Backend · WebGL 60 FPS</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="mode-switch" role="group" aria-label="Modo de visualización">
+          <button type="button" id="btnModeDisc" class="mode-btn active" data-mode="discrepancy">
+            Gestión por Discrepancias
+          </button>
+          <button type="button" id="btnModeNdvi" class="mode-btn" data-mode="ndvi">
+            NDVI Crudo (0.1)
+          </button>
+        </div>
+        <button type="button" id="btnOpenReport" class="btn btn-primary btn-sm">
+          📄 Informe PDF Zona
+        </button>
+        <button type="button" id="btnOpenMethod" class="btn btn-dark btn-sm">
+          ℹ️ Metodología
+        </button>
+        <button type="button" id="btnLang" class="btn btn-dark btn-sm" title="Switch language">
+          EN
+        </button>
+      </div>
+    </header>
+
+    <!-- Transparency & Live Math Audit Bar -->
+    <div class="demo-bar">
+      <span id="demoNotice">
+        <strong>Cargando geometrías reales de OpenStreetMap...</strong>
+      </span>
+      <span id="auditPill" class="audit-pill">✓ Auditoría: 0.00 ha</span>
+    </div>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <aside class="sidebar">
+        <!-- KPI & Discrepancy Quadrants -->
+        <section class="panel">
+          <div class="panel-title">
+            <span id="t-panel-summary">Resumen Operativo Filtrado</span>
+            <button type="button" id="btnResetFilters" class="btn btn-sm" style="padding: 2px 8px; font-size: 11px;">
+              Limpiar
+            </button>
+          </div>
+          <div class="kpi-hero">
+            <div class="kpi-box">
+              <div class="kpi-label" id="t-kpi-ha">Superficie visible</div>
+              <div class="kpi-val" id="kpiTotalHa">—</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-label" id="t-kpi-lots">Lotes visibles</div>
+              <div class="kpi-val" id="kpiTotalLots">—</div>
+            </div>
+          </div>
+
+          <div class="quad-list" id="quadList">
+            <button type="button" class="quad-row" data-quad="alerta_confirmada">
+              <div class="quad-left">
+                <span class="dot dot-red"></span>
+                <div>
+                  <span class="quad-name" id="t-q-conf">Alerta Confirmada</span>
+                  <span class="quad-sub" id="t-q-conf-sub">Satélite bajo + Campo alerta</span>
+                </div>
+              </div>
+              <div class="quad-right">
+                <span id="qHaConf">0 ha</span>
+                <small id="qCntConf">0 lotes</small>
+              </div>
+            </button>
+
+            <button type="button" class="quad-row" data-quad="discrepancia_ciega">
+              <div class="quad-left">
+                <span class="dot dot-amber"></span>
+                <div>
+                  <span class="quad-name" id="t-q-blind">Discrepancia Ciega</span>
+                  <span class="quad-sub" id="t-q-blind-sub">Satélite alerta · Campo sin reporte</span>
+                </div>
+              </div>
+              <div class="quad-right">
+                <span id="qHaBlind">0 ha</span>
+                <small id="qCntBlind">0 lotes</small>
+              </div>
+            </button>
+
+            <button type="button" class="quad-row" data-quad="discrepancia_inversa">
+              <div class="quad-left">
+                <span class="dot dot-purple"></span>
+                <div>
+                  <span class="quad-name" id="t-q-inv">Discrepancia Inversa</span>
+                  <span class="quad-sub" id="t-q-inv-sub">Campo alerta · Satélite aún verde</span>
+                </div>
+              </div>
+              <div class="quad-right">
+                <span id="qHaInv">0 ha</span>
+                <small id="qCntInv">0 lotes</small>
+              </div>
+            </button>
+
+            <button type="button" class="quad-row" data-quad="sin_novedad">
+              <div class="quad-left">
+                <span class="dot dot-gray"></span>
+                <div>
+                  <span class="quad-name" id="t-q-ok">Sin Novedad (Atenuado)</span>
+                  <span class="quad-sub" id="t-q-ok-sub">Satélite normal + Campo normal</span>
+                </div>
+              </div>
+              <div class="quad-right">
+                <span id="qHaOk">0 ha</span>
+                <small id="qCntOk">0 lotes</small>
+              </div>
+            </button>
+          </div>
+          <div id="rulesStrip" style="margin-top:9px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:7px; padding:7px 9px; font-size:11px; color:#334155; line-height:1.45;">
+            <strong style="color:#0f172a;">Criterio Satelital Explícito:</strong> Alerta si <code>Anomalía Edad ≤ -12 %</code> <strong>ó</strong> <code>Uniformidad CV NDVI ≥ 20 %</code> (absorbe calles internas).
+          </div>
+        </section>
+
+        <!-- Filters -->
+        <section class="panel">
+          <div class="panel-title">
+            <span id="t-panel-filters">Filtros Territoriales</span>
+          </div>
+          <div class="field-group">
+            <label for="filterZone" id="t-lbl-zone">Zona / Supervisor</label>
+            <select id="filterZone" class="select"></select>
+          </div>
+          <div class="field-group">
+            <label for="filterCrop" id="t-lbl-crop">Variedad de Caña</label>
+            <select id="filterCrop" class="select"></select>
+          </div>
+          <div class="field-group">
+            <label for="filterSearch" id="t-lbl-search">Buscar código de tablón / lote</label>
+            <input type="text" id="filterSearch" class="input" placeholder="Ej. CN-0042" />
+          </div>
+          <div class="field-group">
+            <label for="filterMinHa" id="t-lbl-minha">Superficie mínima del lote</label>
+            <div class="range-row">
+              <input type="range" id="filterMinHa" min="0" max="100" step="5" value="0" />
+              <span class="range-val" id="minHaVal">0 ha</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Selected Lot Inspector -->
+        <section class="panel">
+          <div class="panel-title">
+            <span id="t-panel-inspector">Inspector de Lote</span>
+          </div>
+          <div id="inspectorBody">
+            <p class="inspector-empty" id="t-insp-empty">
+              Haz clic sobre cualquier lote en el mapa para auditar su lectura satelital (NDVI/NDMI), el último muestreo de campo y la causa de discrepancia.
+            </p>
+          </div>
+        </section>
+
+        <!-- Export & Atlas Substitute -->
+        <section class="panel">
+          <div class="panel-title">
+            <span id="t-panel-export">Informes y Salida (Sustituto Atlas QGIS)</span>
+          </div>
+          <div class="action-grid">
+            <button type="button" id="btnReport2" class="btn btn-primary btn-full">
+              📄 Generar Informe Ejecutivo de Zona (PDF)
+            </button>
+            <button type="button" id="btnExportCsv" class="btn">
+              📊 Exportar CSV (Excel)
+            </button>
+            <button type="button" id="btnExportGeoJson" class="btn">
+              🗺️ GeoJSON para QGIS
+            </button>
+          </div>
+        </section>
+
+        <!-- Bring Your Own Data (100% RAM) -->
+        <section class="panel">
+          <div class="panel-title">
+            <span id="t-panel-byod">Carga tus Propios Datos (100 % en RAM)</span>
+          </div>
+          <div class="byod-box">
+            <span id="t-byod-desc">
+              Sube tu propio <strong>.geojson</strong> (exportado de QGIS o GeoPackage) y opcionalmente un <strong>.csv</strong> con columnas <code>lote_id, ndvi_anomalia_pct, campo_estado</code>. Nada se envía a internet.
+            </span>
+            <label style="font-weight:700; color:#0f172a; font-size:11.5px;" id="t-byod-geo">1. Polígonos (.geojson)</label>
+            <input type="file" id="byodGeoInput" accept=".geojson,.json" />
+            <label style="font-weight:700; color:#0f172a; font-size:11.5px;" id="t-byod-csv">2. Cruce Satélite/Campo opcional (.csv)</label>
+            <input type="file" id="byodCsvInput" accept=".csv" />
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" id="btnCsvTemplate" class="btn btn-sm">
+                ⬇ Plantilla CSV
+              </button>
+              <button type="button" id="btnRestoreDemo" class="btn btn-sm" style="display:none;">
+                ↩ Volver a Demo OSM
+              </button>
+            </div>
+            <div id="byodStatus" style="font-size:11.5px; color:#059669; font-weight:600;"></div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- WebGL Map Canvas -->
+      <section class="map-wrap">
+        <div class="basemap-toggle no-print">
+          <button type="button" id="btnBaseSat" class="btn btn-sm btn-primary">🛰️ Satélite</button>
+          <button type="button" id="btnBaseLight" class="btn btn-sm">🗺️ Mapa Claro</button>
+          <button type="button" id="btnToggleRaster" class="btn btn-sm" title="Superponer imagen ráster real píxel a píxel de Sentinel-2 L2A">🟢 Ráster NDVI (S2)</button>
+        </div>
+        <div id="map"></div>
+        <div class="map-overlay-legend" id="mapLegend"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Executive Report Modal (QGIS Atlas Substitute) -->
+  <div class="modal-backdrop" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="repTitle">
+    <div class="report-sheet">
+      <div class="report-head">
+        <div>
+          <h2 id="repTitle">Informe Ejecutivo de Discrepancias (Satélite vs. Campo)</h2>
+          <p id="repMeta">Zona: Todas · Fecha de emisión</p>
+        </div>
+        <img src="https://www.4ruy.com/wp-content/uploads/2026/10/4Ruy-logo-fondos-claros-300x150.png" alt="4Ruy" style="height:34px; width:auto; display:block;" />
+      </div>
+
+      <div class="report-kpis" id="repKpis"></div>
+
+      <h3 id="repTableTitle" style="font-size: 14px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">
+        Top 15 Lotes Prioritarios para Inspección en Campo (ordenados por criticidad y hectáreas)
+      </h3>
+      <table class="report-table">
+        <thead>
+          <tr id="repTableHead">
+            <th>Lote</th>
+            <th>Zona / Supervisor</th>
+            <th>Cultivo</th>
+            <th>Hectáreas</th>
+            <th>Anom. NDVI</th>
+            <th>Días sin visita</th>
+            <th>Discrepancia</th>
+          </tr>
+        </thead>
+        <tbody id="repTableBody"></tbody>
+      </table>
+
+      <p id="repFoot" style="margin-top: 14px; font-size: 11.5px; color: #64748b;">
+        Generado 100 % en el navegador por 4Ruy GeoAudit (costo $0 sobre webhosting estático). Conciliación exacta de superficie: 0.00 ha de diferencia.
+      </p>
+
+      <div class="report-actions no-print">
+        <button type="button" id="btnCloseReport" class="btn">Cerrar</button>
+        <button type="button" id="btnPrintReport" class="btn btn-primary">🖨️ Imprimir / Guardar PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Methodology & Architecture Modal -->
+  <div class="modal-backdrop" id="methodModal" role="dialog" aria-modal="true" aria-labelledby="methTitle">
+    <div class="report-sheet" style="max-width: 820px;">
+      <div class="report-head">
+        <div>
+          <h2 id="methTitle">Metodología, Cálculos Verificados y Arquitectura ($0)</h2>
+          <p id="methSub">Por qué existe esta herramienta, cómo resuelve la escala de 30,000–60,000 ha y qué sustituye a QGIS</p>
+        </div>
+        <img src="https://www.4ruy.com/wp-content/uploads/2026/10/4Ruy-logo-fondos-claros-300x150.png" alt="4Ruy" style="height:34px; width:auto; display:block;" />
+      </div>
+      <div id="methBody" style="font-size:13.5px; color:#334155; line-height:1.65; display:flex; flex-direction:column; gap:12px;"></div>
+      <div class="report-actions no-print">
+        <button type="button" id="btnCloseMethod" class="btn btn-primary">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
