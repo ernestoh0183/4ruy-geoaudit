@@ -2,14 +2,14 @@
 (() => {
   "use strict";
 
-  const APP_BUILD = "20261221c";
+  const APP_BUILD = "20261221d";
 
   const I18N = {
     es: {
       appTitle: "GeoAudit — Monitor de Discrepancias",
       appSub: "Satélite vs. Muestreos de Campo · 0 Backend · WebGL 60 FPS",
       modeDisc: "Gestión por Discrepancias",
-      modeNdvi: "NDVI Crudo (0.1)",
+      modeNdvi: "NDVI Promedio Lote (0.1)",
       openReport: "📄 Informe PDF Zona",
       panelSummary: "Resumen Operativo Filtrado",
       reset: "Limpiar",
@@ -26,6 +26,7 @@
       panelFilters: "Filtros Territoriales",
       lblZone: "Zona / Supervisor",
       lblCrop: "Variedad de Caña",
+      lblAge: "Edad / Etapa Fenológica",
       lblSearch: "Buscar código de tablón / lote",
       lblMinHa: "Superficie mínima del lote",
       allZones: "Todas las zonas",
@@ -49,9 +50,22 @@
       baseSat: "🛰️ Satélite (Ref)",
       baseLight: "🗺️ Mapa Claro",
       rgbBtn: "📷 RGB S2 (2026-08-17)",
-      rasterBtn: "🟢 Ráster NDVI (S2)",
-      fillBtn: "⬡ Polígonos",
+      rasterBtn: "🟢 NDVI Píxel (20m)",
+      fillBtn: "⬡ Relleno Lotes",
       linesBtn: "◻ Bordes",
+      grpBase: "BASE",
+      grpLayers: "CAPAS",
+      tpAll: "Todos",
+      tpConf: "🔴 Alerta",
+      tpBlind: "🟠 Ciega",
+      tpInv: "🟣 Inversa",
+      tpOk: "⚪ Sin Novedad",
+      ageOpts: [
+        ["all", "Todas las edades"],
+        ["macollamiento", "3–4 m (Macollamiento)"],
+        ["crecimiento", "6–8 m (Crecimiento)"],
+        ["maduracion", "11–12 m (Maduración)"],
+      ],
       viewMap: "🗺️ Mapa",
       viewTable: "📋 Tabla",
       tblTitle: "Vista de Tabla Operativa",
@@ -110,7 +124,7 @@
       appTitle: "GeoAudit — Discrepancy Monitor",
       appSub: "Satellite vs. Field Scouting · Zero Backend · WebGL 60 FPS",
       modeDisc: "Discrepancy Mode",
-      modeNdvi: "Raw NDVI (0.1)",
+      modeNdvi: "Block Mean NDVI (0.1)",
       openReport: "📄 Zone PDF Report",
       panelSummary: "Filtered Operational Summary",
       reset: "Reset",
@@ -127,6 +141,7 @@
       panelFilters: "Territory Filters",
       lblZone: "Zone / Supervisor",
       lblCrop: "Sugarcane Variety",
+      lblAge: "Age / Phenological Stage",
       lblSearch: "Search block / parcel ID",
       lblMinHa: "Minimum parcel area",
       allZones: "All zones",
@@ -150,9 +165,22 @@
       baseSat: "🛰️ Satellite (Ref)",
       baseLight: "🗺️ Light Map",
       rgbBtn: "📷 S2 RGB (2026-08-17)",
-      rasterBtn: "🟢 NDVI Raster (S2)",
-      fillBtn: "⬡ Polygons",
+      rasterBtn: "🟢 Pixel NDVI (20m)",
+      fillBtn: "⬡ Block Fill",
       linesBtn: "◻ Borders",
+      grpBase: "BASE",
+      grpLayers: "LAYERS",
+      tpAll: "All",
+      tpConf: "🔴 Alert",
+      tpBlind: "🟠 Blind",
+      tpInv: "🟣 Inverse",
+      tpOk: "⚪ No Issue",
+      ageOpts: [
+        ["all", "All ages"],
+        ["macollamiento", "3–4 mo (Tillering)"],
+        ["crecimiento", "6–8 mo (Grand Growth)"],
+        ["maduracion", "11–12 mo (Ripening)"],
+      ],
       viewMap: "🗺️ Map",
       viewTable: "📋 Table",
       tblTitle: "Operational Table View",
@@ -233,6 +261,7 @@
     activeQuad: "all",
     activeZone: "all",
     activeCrop: "all",
+    activeAge: "all",
     searchText: "",
     minHa: 0,
     selectedFeature: null,
@@ -562,6 +591,12 @@
       if (state.activeZone !== "all" && p.zona_id !== state.activeZone) return false;
       const cropVal = state.lang === "es" ? p.cultivo_es : p.cultivo_en;
       if (state.activeCrop !== "all" && cropVal !== state.activeCrop) return false;
+      if (state.activeAge !== "all") {
+        const em = Number(p.edad_meses || 0);
+        if (state.activeAge === "macollamiento" && !(em >= 3 && em <= 4)) return false;
+        if (state.activeAge === "crecimiento" && !(em >= 6 && em <= 8)) return false;
+        if (state.activeAge === "maduracion" && !(em >= 11 && em <= 12)) return false;
+      }
       if (Number(p.hectareas) < state.minHa) return false;
       if (q && !String(p.lote_id).toLowerCase().includes(q)) return false;
       return true;
@@ -573,10 +608,33 @@
         : baseList.filter((f) => f.properties.discrepancia === state.activeQuad);
 
     updateKpis(baseList, state.filteredFeatures);
+    syncTableFilterUi();
     if (state.mapLoaded) mountParcelLayers();
     if (state.viewMode === "table") renderTableView();
     const btnTbl = document.getElementById("btnViewTable");
     if (btnTbl) btnTbl.textContent = `${t().viewTable} (${state.filteredFeatures.length})`;
+  }
+
+  function syncTableFilterUi() {
+    document.querySelectorAll(".tbl-pill").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-tquad") === state.activeQuad);
+    });
+    const sa = document.getElementById("filterAge");
+    const ta = document.getElementById("tblFilterAge");
+    if (sa && sa.value !== state.activeAge) sa.value = state.activeAge;
+    if (ta && ta.value !== state.activeAge) ta.value = state.activeAge;
+    const fs = document.getElementById("filterSearch");
+    const ts = document.getElementById("tblSearch");
+    if (fs && fs.value !== state.searchText) fs.value = state.searchText;
+    if (ts && ts.value !== state.searchText) ts.value = state.searchText;
+    const badge = document.getElementById("tblCountBadge");
+    if (badge && state.rawData) {
+      const tot = state.rawData.features.length;
+      const visHa = state.filteredFeatures.reduce((s, f) => s + Math.round(Number(f.properties.hectareas) * 100), 0) / 100;
+      badge.textContent = state.lang === "es"
+        ? `Mostrando ${state.filteredFeatures.length} de ${tot} tablones · ${fmtNum(visHa, 2)} ha`
+        : `Showing ${state.filteredFeatures.length} of ${tot} blocks · ${fmtNum(visHa, 2)} ha`;
+    }
   }
 
   function renderTableView() {
@@ -815,6 +873,28 @@
     if (fb) fb.textContent = L.fillBtn;
     const lb = document.getElementById("btnToggleLines");
     if (lb) lb.textContent = L.linesBtn;
+    const gb = document.getElementById("t-grp-base");
+    if (gb) gb.textContent = L.grpBase;
+    const gl = document.getElementById("t-grp-layers");
+    if (gl) gl.textContent = L.grpLayers;
+    const la = document.getElementById("t-lbl-age");
+    if (la) la.textContent = L.lblAge;
+    for (const selId of ["filterAge", "tblFilterAge"]) {
+      const sel = document.getElementById(selId);
+      if (sel) {
+        sel.innerHTML = L.ageOpts.map(([v, txt]) => `<option value="${v}">${txt}</option>`).join("");
+        sel.value = state.activeAge;
+      }
+    }
+    const tpMap = { "t-tp-all": L.tpAll, "t-tp-conf": L.tpConf, "t-tp-blind": L.tpBlind, "t-tp-inv": L.tpInv, "t-tp-ok": L.tpOk };
+    for (const [id, txt] of Object.entries(tpMap)) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    }
+    const tsr = document.getElementById("tblSearch");
+    if (tsr) tsr.placeholder = state.lang === "es" ? "Buscar tablón..." : "Search block...";
+    const trst = document.getElementById("btnTblReset");
+    if (trst) trst.textContent = L.reset;
     const vm = document.getElementById("btnViewMap");
     if (vm) vm.textContent = L.viewMap;
     const vt = document.getElementById("btnViewTable");
@@ -1062,19 +1142,42 @@
 
   let pendingUserGeo = null;
 
+  function syncLayerButtons() {
+    const mapBtns = [
+      ["btnBaseSat", state.basemap === "sat"],
+      ["btnBaseLight", state.basemap === "light"],
+      ["btnToggleRgb", state.showRgbRaster],
+      ["btnToggleRaster", state.showNdviRaster],
+      ["btnToggleFill", state.showParcelFill],
+      ["btnToggleLines", state.showParcelLines],
+    ];
+    for (const [id, on] of mapBtns) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.classList.toggle("btn-primary", !!on);
+      el.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
   function bindEvents() {
     document.getElementById("btnModeDisc").addEventListener("click", () => {
       state.mode = "discrepancy";
+      state.showParcelFill = true;
+      state.showNdviRaster = false;
       document.getElementById("btnModeDisc").classList.add("active");
       document.getElementById("btnModeNdvi").classList.remove("active");
+      syncLayerButtons();
       if (state.mapLoaded) mountParcelLayers();
       renderLegend();
     });
 
     document.getElementById("btnModeNdvi").addEventListener("click", () => {
       state.mode = "ndvi";
+      state.showParcelFill = true;
+      state.showNdviRaster = false;
       document.getElementById("btnModeNdvi").classList.add("active");
       document.getElementById("btnModeDisc").classList.remove("active");
+      syncLayerButtons();
       if (state.mapLoaded) mountParcelLayers();
       renderLegend();
     });
@@ -1082,8 +1185,7 @@
     document.getElementById("btnBaseSat").addEventListener("click", () => {
       if (state.basemap === "sat") return;
       state.basemap = "sat";
-      document.getElementById("btnBaseSat").classList.add("btn-primary");
-      document.getElementById("btnBaseLight").classList.remove("btn-primary");
+      syncLayerButtons();
       state.map.setStyle(buildBaseStyle("sat"));
       state.map.once("styledata", () => mountParcelLayers());
     });
@@ -1091,34 +1193,43 @@
     document.getElementById("btnBaseLight").addEventListener("click", () => {
       if (state.basemap === "light") return;
       state.basemap = "light";
-      document.getElementById("btnBaseLight").classList.add("btn-primary");
-      document.getElementById("btnBaseSat").classList.remove("btn-primary");
+      syncLayerButtons();
       state.map.setStyle(buildBaseStyle("light"));
       state.map.once("styledata", () => mountParcelLayers());
     });
 
     document.getElementById("btnToggleRgb").addEventListener("click", () => {
       state.showRgbRaster = !state.showRgbRaster;
-      document.getElementById("btnToggleRgb").classList.toggle("btn-primary", state.showRgbRaster);
+      if (state.showRgbRaster) {
+        state.showParcelFill = false;
+        state.showNdviRaster = false;
+        state.showParcelLines = true;
+      }
+      syncLayerButtons();
       if (state.mapLoaded) mountParcelLayers();
+      renderLegend();
     });
 
     document.getElementById("btnToggleRaster").addEventListener("click", () => {
       state.showNdviRaster = !state.showNdviRaster;
-      document.getElementById("btnToggleRaster").classList.toggle("btn-primary", state.showNdviRaster);
+      if (state.showNdviRaster) {
+        state.showParcelFill = false;
+        state.showParcelLines = true;
+      }
+      syncLayerButtons();
       if (state.mapLoaded) mountParcelLayers();
       renderLegend();
     });
 
     document.getElementById("btnToggleFill").addEventListener("click", () => {
       state.showParcelFill = !state.showParcelFill;
-      document.getElementById("btnToggleFill").classList.toggle("btn-primary", state.showParcelFill);
+      syncLayerButtons();
       if (state.mapLoaded) mountParcelLayers();
     });
 
     document.getElementById("btnToggleLines").addEventListener("click", () => {
       state.showParcelLines = !state.showParcelLines;
-      document.getElementById("btnToggleLines").classList.toggle("btn-primary", state.showParcelLines);
+      syncLayerButtons();
       if (state.mapLoaded) mountParcelLayers();
     });
 
@@ -1190,19 +1301,58 @@
       computeFiltered();
     });
 
-    document.getElementById("btnResetFilters").addEventListener("click", () => {
+    const resetAllFilters = () => {
       state.activeQuad = "all";
       state.activeZone = "all";
       state.activeCrop = "all";
+      state.activeAge = "all";
       state.searchText = "";
       state.minHa = 0;
       document.getElementById("filterZone").value = "all";
       document.getElementById("filterCrop").value = "all";
+      const fa = document.getElementById("filterAge");
+      if (fa) fa.value = "all";
+      const tfa = document.getElementById("tblFilterAge");
+      if (tfa) tfa.value = "all";
       document.getElementById("filterSearch").value = "";
+      const ts = document.getElementById("tblSearch");
+      if (ts) ts.value = "";
       document.getElementById("filterMinHa").value = "0";
       document.getElementById("minHaVal").textContent = "0 ha";
       computeFiltered();
-      fitToFeatures(state.filteredFeatures);
+      if (state.viewMode === "map") fitToFeatures(state.filteredFeatures);
+    };
+
+    document.getElementById("btnResetFilters").addEventListener("click", resetAllFilters);
+    const btnTblReset = document.getElementById("btnTblReset");
+    if (btnTblReset) btnTblReset.addEventListener("click", resetAllFilters);
+
+    const filterAgeEl = document.getElementById("filterAge");
+    if (filterAgeEl) {
+      filterAgeEl.addEventListener("change", (e) => {
+        state.activeAge = e.target.value;
+        computeFiltered();
+      });
+    }
+    const tblAgeEl = document.getElementById("tblFilterAge");
+    if (tblAgeEl) {
+      tblAgeEl.addEventListener("change", (e) => {
+        state.activeAge = e.target.value;
+        computeFiltered();
+      });
+    }
+    const tblSearchEl = document.getElementById("tblSearch");
+    if (tblSearchEl) {
+      tblSearchEl.addEventListener("input", (e) => {
+        state.searchText = e.target.value;
+        computeFiltered();
+      });
+    }
+    document.querySelectorAll(".tbl-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeQuad = btn.getAttribute("data-tquad") || "all";
+        computeFiltered();
+      });
     });
 
     document.getElementById("btnOpenReport").addEventListener("click", openReportModal);
@@ -1228,15 +1378,21 @@
     document.getElementById("btnOpenMethod").addEventListener("click", () => {
       const isEs = state.lang === "es";
       document.getElementById("methTitle").textContent = isEs
-        ? "Metodología, Cálculos Verificados y Arquitectura ($0)"
-        : "Methodology, Verified Math & Zero-Server Architecture ($0)";
+        ? "Metodología, Radiometría Verificada y Arquitectura ($0)"
+        : "Methodology, Verified Radiometry & Zero-Server Architecture ($0)";
       document.getElementById("methSub").textContent = isEs
-        ? "Por qué existe esta herramienta, cómo resuelve la escala de 30,000–60,000 ha y qué sustituye a QGIS"
-        : "Why this tool exists, how it scales to 30,000–60,000 ha, and what it replaces from QGIS";
+        ? "Guía clara de capas, criterios cuantitativos sobre 142,052 ha (1,389 tablones) y límites honestos frente a QGIS"
+        : "Clear layer guide, explicit quantitative rules across 142,052 ha (1,389 blocks), and honest QGIS boundaries";
       document.getElementById("methBody").innerHTML = isEs
         ? `
-          <p><strong>1. El problema real (50 ha vs. 40,000+ ha):</strong> Con una finca pequeña un shapefile en QGIS y un mapa verde-amarillo-rojo de NDVI bastan. Con más de 1,000 tablones de caña de distintas edades, un mapa arcoíris NDVI dispara falsas alarmas (por ejemplo, caña sana recién cortada de 3 meses en macollamiento aparece roja) y satura al gerente de campo.</p>
-          <p><strong>2. Criterios cuantitativos explícitos (cero humo):</strong> Un tablón dispara <strong>Alerta Satelital</strong> si cumple cualquiera de dos condiciones medibles: (a) <strong>Anomalía frente a su curva de edad fenológica ≤ -12.0 %</strong>, o (b) <strong>Baja uniformidad intraparcelaria (<code>CV NDVI = (σ / media) × 100 ≥ 20.0 %</code>)</strong>. Se fija el umbral en <strong>20 %</strong> porque en caña las calles internas, callejones de cosecha y drenajes generan ruido natural (12–17 %); superar 20 % revela un foco real oculto en la media.</p>
+          <p><strong>1. El problema real (50 ha vs. 142,000+ ha):</strong> Con una finca pequeña un shapefile en QGIS y un mapa arcoíris NDVI bastan. Al escalar a <strong>1,389 tablones de caña (142,052.08 ha)</strong> de distintas edades, el NDVI tradicional pinta de rojo caña sana de 3 meses en macollamiento, oculta parches internos detrás del promedio del lote y satura al gerente de campo.</p>
+          <p><strong>2. Cómo leer las 3 vistas del mapa (sin ambigüedad):</strong></p>
+          <ul style="margin:0 0 4px 18px; padding:0;">
+            <li><strong>Gestión por Discrepancias (polígonos):</strong> cruza <em>Satélite (edad + uniformidad) vs. Campo</em> y atenúa en gris los lotes sanos para priorizar en segundos dónde mandar cuadrillas.</li>
+            <li><strong>NDVI Promedio Lote (0.1) (polígonos):</strong> colorea cada tablón completo según su promedio real de NDVI en 7 tramos exactos de <code>0.1</code> (<code>&lt;0.30</code> suelo/despoblado → <code>≥0.80</code> vigor óptimo).</li>
+            <li><strong>NDVI Píxel (20m) y RGB S2 (2026-08-17) (capas satelitales):</strong> al encender cualquiera de estas capas se apaga el relleno de polígonos dejando visibles los bordes catastrales para inspeccionar manchas internas, zafra reciente o drenajes píxel a píxel. Puedes prender o apagar <code>Relleno Lotes</code> y <code>Bordes</code> libremente en cualquier momento.</li>
+          </ul>
+          <p><strong>3. Criterios cuantitativos explícitos (cero humo):</strong> Un tablón dispara <strong>Alerta Satelital</strong> si cumple cualquiera de dos condiciones medibles: (a) <strong>Anomalía frente a su curva de edad fenológica ≤ -12.0 %</strong>, o (b) <strong>Baja uniformidad intraparcelaria (<code>CV NDVI = (σ / media) × 100 ≥ 20.0 %</code>)</strong>. Se fija <strong>20 %</strong> para absorber el ruido natural de calles internas y drenajes (12–17 %) en caña.</p>
           <table class="report-table" style="margin:2px 0 6px 0;">
             <thead><tr><th>Etapa Fenológica (Caña)</th><th>Edad</th><th>NDVI Esperado (Curva)</th><th>Umbral Anomalía</th><th>Umbral Uniformidad (CV)</th></tr></thead>
             <tbody>
@@ -1245,13 +1401,18 @@
               <tr><td><strong>Maduración / Pre-zafra</strong></td><td>11–12 meses</td><td>0.62 – 0.72</td><td>≤ -12.0 %</td><td>≥ 20.0 % (heterogéneo)</td></tr>
             </tbody>
           </table>
-          <p><strong>3. Tecnologías ocupadas (costo $0 sobre webhosting compartido):</strong> <strong>QGIS + GeoPackage</strong> en back-office para edición topológica; <strong>Google Earth Engine</strong> para calcular anomalías NDVI/NDMI; archivo estático ligero (<strong>GeoJSON/PMTiles</strong>) servido desde webhosting estándar; y <strong>MapLibre GL JS (WebGL)</strong> en el navegador para dibujar miles de polígonos a 60 FPS sin servidor GIS ni bases de datos en la nube.</p>
-          <p><strong>4. Verificación matemática de cálculos:</strong> Todas las áreas se calculan con la fórmula geodésica de <em>Chamberlain &amp; Duquette (JPL, esfera autálica WGS84 R = 6,371,008.8 m)</em> y todas las sumatorias de hectáreas operan en <strong>centésimos enteros</strong> (<code>Math.round(ha * 100)</code>) garantizando <code>0.00 ha</code> de diferencia al sumar cuadrantes.</p>
-          <p><strong>5. Límite honesto y transparencia de fechas:</strong> Este portal sustituye a QGIS para consulta gerencial, filtros, mapas temáticos de discrepancia e informes PDF por zona (sustituto de QGIS Atlas), pero <strong>no sustituye a QGIS</strong> para digitalización cartográfica ni edición topológica. Además, la <strong>imagen satelital de fondo (Esri World Imagery) es únicamente un mapa base de referencia</strong> —no corresponde a la fecha actual ni al mismo día de la pasada Sentinel-2 L2A (<code>2026-11-08</code>)—, mientras que el NDVI, σ, CV % y el ráster verde/rojo sí provienen de esa escena real de Sentinel-2.</p>
+          <p><strong>4. Rigor radiométrico Sentinel-2 L2A y verificación matemática:</strong> Todas las estadísticas zonales (<code>NDVI</code>, <code>σ</code>, <code>CV %</code>, <code>NDMI</code>), el ráster NDVI y la capa RGB True-Color provienen de la misma escena de barrido completo (<em>full swath</em>) <strong><code>S2C_17RNK_20260817_0_L2A</code> (<code>2026-08-17</code>, <code>0.48 %</code> nubes)</strong> vía AWS Earth Search STAC, con verificación automática del <em>offset</em> PB04 (evita doble sustracción), techo físico <code>NDVI ≤ 0.92</code> (máximo real <code>0.884</code>), exigencia de <strong>≥ 85 % de píxeles válidos</strong> por parcela y <strong>0 parcelas con <em>nodata</em> en RGB</strong>. Las áreas usan <em>Chamberlain &amp; Duquette (JPL, WGS84)</em> y sumatorias en centésimos enteros (<code>0.00 ha</code> de deriva).</p>
+          <p><strong>5. Arquitectura $0, límites honestos y transparencia de fechas:</strong> Corre 100 % en el navegador con <strong>MapLibre GL JS (WebGL 60 FPS)</strong> sobre webhosting estático compartido sin backend ni bases de datos (modo BYOD 100 % en RAM). Sustituye a QGIS en monitoreo gerencial, filtros en mapa/tabla e informes PDF por zona, pero <strong>QGIS sigue siendo indispensable</strong> para edición topológica y cartografía maestra. El mapa satelital de fondo (<em>Esri World Imagery</em>) es <strong>solo de referencia (otra fecha)</strong>; los polígonos provienen del catastro público de <em>Palm Beach County GIS</em> y la edad/muestreos de campo son un escenario operativo demostrativo.</p>
         `
         : `
-          <p><strong>1. The real scaling problem (50 ha vs. 40,000+ ha):</strong> On one small farm, a shapefile in QGIS and a standard green-yellow-red NDVI map work fine. Across 1,000+ sugarcane blocks of different ages, a rainbow NDVI map triggers visual noise (healthy 3-month tillering cane shows up red) and overwhelms field managers.</p>
-          <p><strong>2. Explicit quantitative rules (zero black box):</strong> A sugarcane block triggers a <strong>Satellite Alert</strong> if either measurable condition fires: (a) <strong>Age-curve NDVI anomaly ≤ -12.0%</strong>, or (b) <strong>Low intra-parcel uniformity (<code>NDVI CV = (σ / mean) × 100 ≥ 20.0%</code>)</strong>. The <strong>20%</strong> threshold absorbs natural variance from internal haul roads and drainage ditches (12–17%), isolating true localized agronomic hotspots.</p>
+          <p><strong>1. The real scaling problem (50 ha vs. 142,000+ ha):</strong> On a small farm, a shapefile in QGIS and a rainbow NDVI map work fine. Across <strong>1,389 sugarcane blocks (142,052.08 ha)</strong> of mixed ages, raw NDVI flags healthy 3-month tillering cane in red, hides internal patches behind block averages, and overwhelms field managers.</p>
+          <p><strong>2. How to read the 3 map views (zero ambiguity):</strong></p>
+          <ul style="margin:0 0 4px 18px; padding:0;">
+            <li><strong>Discrepancy Mode (polygons):</strong> crosses <em>Satellite (age + uniformity) vs. Field</em> and mutes healthy blocks in soft gray so crews focus on true exceptions in seconds.</li>
+            <li><strong>Block Mean NDVI (0.1) (polygons):</strong> colors each full block by its real Sentinel-2 mean NDVI across 7 discrete <code>0.1</code> steps (<code>&lt;0.30</code> bare soil/gaps → <code>≥0.80</code> peak vigor).</li>
+            <li><strong>Pixel NDVI (20m) &amp; S2 RGB (2026-08-17) (satellite layers):</strong> toggling either layer automatically hides polygon fill while keeping cadastral borders on so you inspect internal variability, fresh harvest, or drainage pixel-by-pixel. You can toggle <code>Block Fill</code> and <code>Borders</code> independently at any time.</li>
+          </ul>
+          <p><strong>3. Explicit quantitative rules (zero black box):</strong> A block triggers a <strong>Satellite Alert</strong> if either measurable rule fires: (a) <strong>Age-curve NDVI anomaly ≤ -12.0%</strong>, or (b) <strong>Low intra-parcel uniformity (<code>NDVI CV = (σ / mean) × 100 ≥ 20.0%</code>)</strong>. The <strong>20%</strong> threshold absorbs natural variance from internal haul roads and ditches (12–17%).</p>
           <table class="report-table" style="margin:2px 0 6px 0;">
             <thead><tr><th>Sugarcane Stage</th><th>Age</th><th>Expected NDVI Curve</th><th>Anomaly Trigger</th><th>Uniformity Trigger (CV)</th></tr></thead>
             <tbody>
@@ -1260,9 +1421,8 @@
               <tr><td><strong>Ripening / Pre-Harvest</strong></td><td>11–12 months</td><td>0.62 – 0.72</td><td>≤ -12.0%</td><td>≥ 20.0% (non-uniform)</td></tr>
             </tbody>
           </table>
-          <p><strong>3. Tech stack ($0 on shared webhosting):</strong> <strong>QGIS + GeoPackage</strong> in back-office for topology; <strong>Google Earth Engine</strong> for NDVI/NDMI anomalies; a compact static file (<strong>GeoJSON/PMTiles</strong>) hosted on standard webhosting; and <strong>MapLibre GL JS (WebGL)</strong> in the browser rendering thousands of parcels at 60 FPS with zero GIS server cost.</p>
-          <p><strong>4. Verified math:</strong> Parcel areas use the <em>Chamberlain &amp; Duquette geodesic spherical formula (WGS84 authalic R = 6,371,008.8 m)</em>, and all hectare totals run in <strong>integer hundredths</strong> (<code>Math.round(ha * 100)</code>) guaranteeing exact <code>0.00 ha</code> reconciliation.</p>
-          <p><strong>5. Honest boundary &amp; imagery date transparency:</strong> This web portal replaces QGIS for executive monitoring, filtering, discrepancy maps, and 1-click PDF zone reports (QGIS Atlas substitute), while <strong>QGIS remains essential</strong> for precision digitization and topological editing. Note also that the <strong>background satellite basemap (Esri World Imagery) is reference imagery only</strong>—not captured today and not from the same date as the Sentinel-2 L2A pass (<code>2026-11-08</code>)—whereas the NDVI, σ, CV%, and pixel raster come directly from that real Sentinel-2 scene.</p>
+          <p><strong>4. Verified Sentinel-2 L2A radiometry &amp; math:</strong> All zonal stats (<code>NDVI</code>, <code>σ</code>, <code>CV%</code>, <code>NDMI</code>), the pixel NDVI raster, and the True-Color RGB layer come from one full-swath scene—<strong><code>S2C_17RNK_20260817_0_L2A</code> (<code>2026-08-17</code>, <code>0.48%</code> cloud)</strong> via AWS Earth Search STAC—with automatic PB04 offset verification (preventing double subtraction), a physical ceiling guard <code>NDVI ≤ 0.92</code> (actual max <code>0.884</code>), <strong>≥ 85% valid pixel coverage</strong> per parcel, and <strong>0 RGB nodata parcels</strong>. Areas use <em>Chamberlain &amp; Duquette (JPL, WGS84)</em> with integer-hundredths reconciliation (<code>0.00 ha</code> drift).</p>
+          <p><strong>5. $0 architecture, honest boundaries &amp; date transparency:</strong> Runs 100% in-browser via <strong>MapLibre GL JS (WebGL 60 FPS)</strong> on ordinary shared hosting with zero backend (BYOD mode runs 100% in RAM). It replaces QGIS for executive monitoring, map/table filtering, and 1-click PDF zone reports, while <strong>QGIS remains essential</strong> for topological editing. The Esri satellite basemap is <strong>reference imagery only (different date)</strong>; parcel geometries come from public-domain <em>Palm Beach County GIS</em> and crop age/field scouting form a clearly labeled operational demo scenario.</p>
         `;
       document.getElementById("methodModal").classList.add("open");
     });

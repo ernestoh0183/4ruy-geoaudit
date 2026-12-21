@@ -6,7 +6,7 @@
   <title>4Ruy GeoAudit — Monitor Web de Discrepancias (Satélite vs. Campo)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230052FF'/%3E%3Ctext x='16' y='21' font-family='Arial' font-size='14' font-weight='bold' fill='white' text-anchor='middle'%3E4R%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221c" />
+  <link rel="stylesheet" href="styles.css?v=20261221d" />
 </head>
 <body>
   <div class="app-shell">
@@ -31,8 +31,8 @@
           <button type="button" id="btnModeDisc" class="mode-btn active" data-mode="discrepancy">
             Gestión por Discrepancias
           </button>
-          <button type="button" id="btnModeNdvi" class="mode-btn" data-mode="ndvi">
-            NDVI Crudo (0.1)
+          <button type="button" id="btnModeNdvi" class="mode-btn" data-mode="ndvi" title="Colorea cada tablón completo según su NDVI promedio real (escala discreta cada 0.1)">
+            NDVI Promedio Lote (0.1)
           </button>
         </div>
         <button type="button" id="btnOpenReport" class="btn btn-primary btn-sm">
@@ -153,6 +153,15 @@
             <select id="filterCrop" class="select"></select>
           </div>
           <div class="field-group">
+            <label for="filterAge" id="t-lbl-age">Edad / Etapa Fenológica</label>
+            <select id="filterAge" class="select">
+              <option value="all">Todas las edades</option>
+              <option value="macollamiento">Macollamiento (3–4 m)</option>
+              <option value="crecimiento">Crecimiento rápido (6–8 m)</option>
+              <option value="maduracion">Maduración / Pre-zafra (11–12 m)</option>
+            </select>
+          </div>
+          <div class="field-group">
             <label for="filterSearch" id="t-lbl-search">Buscar código de tablón / lote</label>
             <input type="text" id="filterSearch" class="input" placeholder="Ej. CN-0042" />
           </div>
@@ -223,14 +232,16 @@
 
       <!-- WebGL Map Canvas & Interactive Table View -->
       <section class="map-wrap">
-        <div class="basemap-toggle no-print" id="basemapBar">
-          <button type="button" id="btnBaseSat" class="btn btn-sm btn-primary">🛰️ Satélite (Ref)</button>
-          <button type="button" id="btnBaseLight" class="btn btn-sm">🗺️ Mapa Claro</button>
+        <div class="basemap-toggle no-print" id="basemapBar" role="toolbar" aria-label="Control de capas del mapa">
+          <span class="layer-group-lbl" id="t-grp-base">BASE</span>
+          <button type="button" id="btnBaseSat" class="btn btn-sm btn-primary" aria-pressed="true">🛰️ Satélite (Ref)</button>
+          <button type="button" id="btnBaseLight" class="btn btn-sm" aria-pressed="false">🗺️ Mapa Claro</button>
           <span class="layer-sep" aria-hidden="true"></span>
-          <button type="button" id="btnToggleRgb" class="btn btn-sm" title="Superponer imagen satelital RGB True-Color real de Sentinel-2 (2026-08-17)">📷 RGB S2 (2026-08-17)</button>
-          <button type="button" id="btnToggleRaster" class="btn btn-sm" title="Superponer imagen ráster NDVI real píxel a píxel de Sentinel-2 L2A">🟢 Ráster NDVI (S2)</button>
-          <button type="button" id="btnToggleFill" class="btn btn-sm btn-primary" title="Mostrar u ocultar el relleno de colores de los polígonos para ver las capas satelitales debajo">⬡ Polígonos</button>
-          <button type="button" id="btnToggleLines" class="btn btn-sm btn-primary" title="Mostrar u ocultar los contornos catastrales de los tablones">◻ Bordes</button>
+          <span class="layer-group-lbl" id="t-grp-layers">CAPAS</span>
+          <button type="button" id="btnToggleRgb" class="btn btn-sm" aria-pressed="false" title="Superponer imagen satelital RGB True-Color real de Sentinel-2 (2026-08-17)">📷 RGB S2 (2026-08-17)</button>
+          <button type="button" id="btnToggleRaster" class="btn btn-sm" aria-pressed="false" title="Superponer imagen ráster NDVI real píxel a píxel (~20 m) de Sentinel-2 L2A">🟢 NDVI Píxel (20m)</button>
+          <button type="button" id="btnToggleFill" class="btn btn-sm btn-primary" aria-pressed="true" title="Mostrar u ocultar el relleno de colores de los polígonos para ver las capas satelitales debajo">⬡ Relleno Lotes</button>
+          <button type="button" id="btnToggleLines" class="btn btn-sm btn-primary" aria-pressed="true" title="Mostrar u ocultar los contornos catastrales de los tablones">◻ Bordes</button>
         </div>
         <div id="map"></div>
         <div class="map-overlay-legend" id="mapLegend"></div>
@@ -240,11 +251,31 @@
           <div class="table-view-head">
             <div>
               <strong id="t-tbl-title" style="font-size:15px; color:#0f172a;">Vista de Tabla Operativa</strong>
-              <span id="tblMeta" style="font-size:12px; color:#64748b; display:block;">Haz clic en cualquier columna para ordenar o en una fila para volar al tablón en el mapa.</span>
+              <span id="tblMeta" style="font-size:12px; color:#475569; display:block;">Haz clic en cualquier columna para ordenar o en una fila para volar al tablón en el mapa.</span>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <span id="tblCountBadge" class="tbl-count-badge">Mostrando 0 tablones</span>
               <button type="button" id="btnTblCsv" class="btn btn-sm">📊 CSV</button>
               <button type="button" id="btnTblBackMap" class="btn btn-primary btn-sm">🗺️ Volver al Mapa</button>
+            </div>
+          </div>
+          <div class="table-filter-bar" id="tableFilterBar">
+            <div class="tbl-pills" id="tblQuadPills" role="group" aria-label="Filtrar por discrepancia">
+              <button type="button" class="tbl-pill active" data-tquad="all" id="t-tp-all">Todos</button>
+              <button type="button" class="tbl-pill" data-tquad="alerta_confirmada" id="t-tp-conf">🔴 Alerta</button>
+              <button type="button" class="tbl-pill" data-tquad="discrepancia_ciega" id="t-tp-blind">🟠 Ciega</button>
+              <button type="button" class="tbl-pill" data-tquad="discrepancia_inversa" id="t-tp-inv">🟣 Inversa</button>
+              <button type="button" class="tbl-pill" data-tquad="sin_novedad" id="t-tp-ok">⚪ Sin Novedad</button>
+            </div>
+            <div class="tbl-inline-controls">
+              <select id="tblFilterAge" class="select select-compact" aria-label="Filtrar por edad">
+                <option value="all">Todas las edades</option>
+                <option value="macollamiento">3–4 m (Macollamiento)</option>
+                <option value="crecimiento">6–8 m (Crecimiento)</option>
+                <option value="maduracion">11–12 m (Maduración)</option>
+              </select>
+              <input type="text" id="tblSearch" class="input input-compact" placeholder="Buscar tablón..." aria-label="Buscar tablón" />
+              <button type="button" id="btnTblReset" class="btn btn-sm">Limpiar</button>
             </div>
           </div>
           <div class="table-scroll">
@@ -320,6 +351,6 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=20261221c"></script>
+  <script src="app.js?v=20261221d"></script>
 </body>
 </html>

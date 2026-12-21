@@ -566,8 +566,84 @@ html, body {
   width: 1px;
   height: 20px;
   background: rgba(148, 163, 184, 0.55);
-  margin: 0 2px;
+  margin: 0 3px;
   align-self: center;
+}
+
+.layer-group-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #475569;
+  padding: 0 4px 0 6px;
+  align-self: center;
+  user-select: none;
+}
+
+.tbl-count-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.table-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--border);
+}
+
+.tbl-pills {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tbl-pill {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 28px;
+  transition: all 0.12s ease;
+}
+
+.tbl-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.tbl-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.tbl-inline-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.select-compact, .input-compact {
+  width: auto;
+  min-width: 140px;
+  padding: 5px 8px;
+  font-size: 12px;
+  min-height: 28px;
 }
 
 .data-table {

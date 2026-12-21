@@ -38,11 +38,11 @@ Un tablón dispara **Alerta Satelital** si cumple cualquiera de dos condiciones 
 
 ### C. Escala Discreta de NDVI Crudo en Caña (`0.1` en `0.1`) + Capa Ráster Real Sentinel-2
 Además del modo de discrepancias, el visor incluye:
-- **Modo «NDVI Crudo (0.1)»** en 7 tramos exactos: `< 0.30` (suelo/áreas despobladas, rojo) → `0.30–0.39` → `0.40–0.49` → `0.50–0.59` → `0.60–0.69` → `0.70–0.79` (alta actividad, verde) → `≥ 0.80` (vigor excelente, verde esmeralda).
-- **Capa extra «🟢 Ráster NDVI (S2)»:** superpone píxel a píxel la imagen ráster real de NDVI generada desde Sentinel-2 L2A (`data/ndvi_sentinel2_real.png`, `1600×1454 px`, **`360.8 KB`**) sin necesitar servidor de teselas.
-- **Capa extra «📷 RGB S2 (2026-08-17)»:** superpone la imagen satelital real en color natural (*True Color*, `data/rgb_sentinel2_real.webp`, `1600×1454 px`, **`247.9 KB`**) de barrido completo (*full swath*, `0.48 %` nubes, cobertura `100 %` de los `1,389` polígonos sin cortes de órbita).
-- **Apagadores independientes de capas («⬡ Polígonos» / «◻ Bordes»):** permite apagar el relleno de polígonos o los bordes en 1 clic para contrastar libremente el RGB S2 y el ráster NDVI debajo.
-- **Vista dual «🗺️ Mapa / 📋 Tabla»:** tabla interactiva conectada a todos los filtros laterales, con columnas independientes y ordenables (`Variedad`, `Edad`, `Hectáreas`, `NDVI Real`, `CV %`, `Anomalía %`, `NDMI`) y clic directo para volar al tablón en el mapa.
+- **Modo «NDVI Promedio Lote (0.1)»:** colorea cada tablón completo según su promedio real de NDVI en 7 tramos exactos (`< 0.30` suelo/áreas despobladas rojo → `≥ 0.80` vigor excelente verde esmeralda).
+- **Capa «🟢 NDVI Píxel (20m)» (`360.8 KB`):** superpone píxel a píxel el NDVI real de Sentinel-2 L2A y apaga automáticamente el relleno de polígonos (dejando `◻ Bordes` encendidos) para ver la variabilidad interna al instante.
+- **Capa «📷 RGB S2 (2026-08-17)» (`247.9 KB`):** superpone la imagen satelital real en color natural (*True Color*) de barrido completo (*full swath*, `0.48 %` nubes, cobertura `100 %` de los `1,389` polígonos sin cortes de órbita).
+- **Control de capas agrupado (`BASE` / `CAPAS`):** apagadores independientes (`⬡ Relleno Lotes` / `◻ Bordes`) con `aria-pressed` para contrastar cualquier capa libremente.
+- **Vista dual «🗺️ Mapa / 📋 Tabla» con filtros inline:** barra de filtros rápidos dentro de la tabla (píldoras de discrepancia, filtro de **Edad / Etapa fenológica**, buscador y contador vivo) sincronizada en 2 vías con la barra lateral, más `11` columnas ordenables con **`Variedad`** y **`Edad`** separadas.
 
 ---
 
@@ -60,10 +60,10 @@ Además del modo de discrepancias, el visor incluye:
 - **Área geodésica:** algoritmo de *Chamberlain & Duquette (JPL, 2007)* sobre esfera autálica WGS84 (`R = 6,371,008.8 m`).
 - **Conciliación exacta:** todas las sumatorias de hectáreas operan en **centésimos enteros** (`Math.round(ha * 100)`) garantizando **`0.00 ha`** de diferencia.
 - **Privacidad en modo BYOD (en RAM):** puedes arrastrar tu propio `.geojson` + `.csv` de campo/satélite; `0` peticiones `POST`, `0` `localStorage`, `0` `Math.random()`.
-- **Auditoría automatizada (`100/100`):**
+- **Auditoría automatizada doble (Datos `100/100` + UX/UI `100/100`):**
   ```bash
   python audit_geoaudit.py
-  node verify_live_geoaudit.js
+  node audit_ux_geoaudit.js
   ```
 
 ---
