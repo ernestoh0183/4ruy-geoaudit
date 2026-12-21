@@ -23,15 +23,16 @@ TARGET_SCENE_ID = "S2C_17RNK_20261108_0_L2A"
 def main():
     geo_path = os.path.join("apps", "geoaudit", "data", "lotes_demo.geojson")
     fc = json.loads(open(geo_path, encoding="utf-8").read())
+    scene_id = fc["metadata"].get("sentinel2_scene", "S2C_17RNK_20260817_0_L2A")
     coords = fc["metadata"]["ndvi_raster_coords"]
     # coords: [top-left, top-right, bottom-right, bottom-left]
     w_lon, n_lat = coords[0]
     e_lon, s_lat = coords[2]
 
-    print(f"[*] Consultando asset True-Color ('visual') de {TARGET_SCENE_ID}...")
+    print(f"[*] Consultando asset True-Color ('visual') de {scene_id}...")
     r = requests.post(
         STAC_SEARCH_URL,
-        json={"collections": ["sentinel-2-l2a"], "ids": [TARGET_SCENE_ID], "limit": 1},
+        json={"collections": ["sentinel-2-l2a"], "ids": [scene_id], "limit": 1},
         timeout=30,
     )
     r.raise_for_status()

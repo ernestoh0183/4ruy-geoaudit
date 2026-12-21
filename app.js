@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const APP_BUILD = "20261221b";
+  const APP_BUILD = "20261221c";
 
   const I18N = {
     es: {
@@ -48,8 +48,10 @@
       restoreDemo: "↩ Volver a Demo Caña",
       baseSat: "🛰️ Satélite (Ref)",
       baseLight: "🗺️ Mapa Claro",
-      rgbBtn: "📷 RGB S2 (2026-11-08)",
+      rgbBtn: "📷 RGB S2 (2026-08-17)",
       rasterBtn: "🟢 Ráster NDVI (S2)",
+      fillBtn: "⬡ Polígonos",
+      linesBtn: "◻ Bordes",
       viewMap: "🗺️ Mapa",
       viewTable: "📋 Tabla",
       tblTitle: "Vista de Tabla Operativa",
@@ -147,8 +149,10 @@
       restoreDemo: "↩ Restore Cane Demo",
       baseSat: "🛰️ Satellite (Ref)",
       baseLight: "🗺️ Light Map",
-      rgbBtn: "📷 S2 RGB (2026-11-08)",
+      rgbBtn: "📷 S2 RGB (2026-08-17)",
       rasterBtn: "🟢 NDVI Raster (S2)",
+      fillBtn: "⬡ Polygons",
+      linesBtn: "◻ Borders",
       viewMap: "🗺️ Map",
       viewTable: "📋 Table",
       tblTitle: "Operational Table View",
@@ -219,6 +223,8 @@
     basemap: "sat", // "sat" | "light"
     showRgbRaster: false,
     showNdviRaster: false,
+    showParcelFill: true,
+    showParcelLines: true,
     sortCol: "discrepancia",
     sortDir: "asc",
     demoData: null,
@@ -429,6 +435,8 @@
       map.setPaintProperty("parcels-fill", "fill-color", getFillColorExpr());
       map.setPaintProperty("parcels-fill", "fill-opacity", getFillOpacityExpr());
       map.setPaintProperty("parcels-line", "line-color", getLineColorExpr());
+      map.setLayoutProperty("parcels-fill", "visibility", state.showParcelFill ? "visible" : "none");
+      map.setLayoutProperty("parcels-line", "visibility", state.showParcelLines ? "visible" : "none");
       mountS2Rasters();
       return;
     }
@@ -438,6 +446,7 @@
       id: "parcels-fill",
       type: "fill",
       source: "parcels",
+      layout: { visibility: state.showParcelFill ? "visible" : "none" },
       paint: {
         "fill-color": getFillColorExpr(),
         "fill-opacity": getFillOpacityExpr(),
@@ -448,6 +457,7 @@
       id: "parcels-line",
       type: "line",
       source: "parcels",
+      layout: { visibility: state.showParcelLines ? "visible" : "none" },
       paint: {
         "line-color": getLineColorExpr(),
         "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 13, 1.3],
@@ -575,7 +585,8 @@
     const cols = [
       { key: "lote_id", label: isEs ? "Tablón" : "Block" },
       { key: "zona_es", label: isEs ? "Zona / Supervisor" : "Zone / Supervisor" },
-      { key: "variedad", label: isEs ? "Variedad · Edad" : "Variety · Age" },
+      { key: "variedad", label: isEs ? "Variedad" : "Variety" },
+      { key: "edad_meses", label: isEs ? "Edad" : "Age" },
       { key: "hectareas", label: isEs ? "Hectáreas" : "Hectares" },
       { key: "ndvi_actual", label: isEs ? "NDVI Real" : "Real NDVI" },
       { key: "ndvi_anomalia_pct", label: isEs ? "Anom. Edad" : "Age Anom." },
@@ -601,7 +612,7 @@
         const d = (PRIORITY_RANK[pa.discrepancia] || 9) - (PRIORITY_RANK[pb.discrepancia] || 9);
         return d !== 0 ? d * mult : (Number(pb.hectareas) - Number(pa.hectareas));
       }
-      if (typeof pa[k] === "number" || ["hectareas", "ndvi_actual", "ndvi_anomalia_pct", "cv_ndvi_pct", "ndmi_actual", "dias_sin_visita"].includes(k)) {
+      if (typeof pa[k] === "number" || ["edad_meses", "hectareas", "ndvi_actual", "ndvi_anomalia_pct", "cv_ndvi_pct", "ndmi_actual", "dias_sin_visita"].includes(k)) {
         return (Number(pa[k] || 0) - Number(pb[k] || 0)) * mult;
       }
       return String(pa[k] || "").localeCompare(String(pb[k] || "")) * mult;
@@ -611,13 +622,14 @@
       .map((f) => {
         const p = f.properties;
         const z = isEs ? p.zona_es : p.zona_en;
-        const crop = isEs ? p.cultivo_es : p.cultivo_en;
-        const ageTxt = p.edad_meses ? ` (${p.edad_meses} m)` : "";
+        const varLabel = p.variedad || (isEs ? p.cultivo_es : p.cultivo_en);
+        const ageLabel = p.edad_meses ? `${p.edad_meses} m` : "—";
         return `
           <tr data-jump-lot="${p.lote_id}">
             <td><strong style="color:#0052ff; text-decoration:underline;">${p.lote_id}</strong></td>
             <td>${z} · ${p.supervisor}</td>
-            <td>${crop}${ageTxt}</td>
+            <td>${varLabel}</td>
+            <td>${ageLabel}</td>
             <td><strong>${fmtNum(p.hectareas, 2)} ha</strong></td>
             <td>${Number(p.ndvi_actual).toFixed(3)}</td>
             <td style="color:${Number(p.ndvi_anomalia_pct) <= -12 ? "#dc2626" : "#334155"}; font-weight:600;">${Number(p.ndvi_anomalia_pct).toFixed(1)} %</td>
@@ -799,6 +811,10 @@
     if (rgbb) rgbb.textContent = L.rgbBtn;
     const rb = document.getElementById("btnToggleRaster");
     if (rb) rb.textContent = L.rasterBtn;
+    const fb = document.getElementById("btnToggleFill");
+    if (fb) fb.textContent = L.fillBtn;
+    const lb = document.getElementById("btnToggleLines");
+    if (lb) lb.textContent = L.linesBtn;
     const vm = document.getElementById("btnViewMap");
     if (vm) vm.textContent = L.viewMap;
     const vt = document.getElementById("btnViewTable");
@@ -1092,6 +1108,18 @@
       document.getElementById("btnToggleRaster").classList.toggle("btn-primary", state.showNdviRaster);
       if (state.mapLoaded) mountParcelLayers();
       renderLegend();
+    });
+
+    document.getElementById("btnToggleFill").addEventListener("click", () => {
+      state.showParcelFill = !state.showParcelFill;
+      document.getElementById("btnToggleFill").classList.toggle("btn-primary", state.showParcelFill);
+      if (state.mapLoaded) mountParcelLayers();
+    });
+
+    document.getElementById("btnToggleLines").addEventListener("click", () => {
+      state.showParcelLines = !state.showParcelLines;
+      document.getElementById("btnToggleLines").classList.toggle("btn-primary", state.showParcelLines);
+      if (state.mapLoaded) mountParcelLayers();
     });
 
     document.getElementById("btnViewMap").addEventListener("click", () => setViewMode("map"));

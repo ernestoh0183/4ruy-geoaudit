@@ -35,7 +35,7 @@ PBC_QUERY_URL = (
     "Parcels_and_Property_Details_WebMercator/FeatureServer/0/query"
 )
 STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search"
-TARGET_SCENE_ID = "S2C_17RNK_20261108_0_L2A"
+TARGET_SCENE_ID = "S2C_17RNK_20260817_0_L2A"
 
 VARIETIES = ["CP 72-2086", "CP 96-1252", "CC 85-92", "RB867515"]
 STAGES = [
@@ -347,6 +347,7 @@ def main():
     ndmi_vals = ndmi[valid_mask]
 
     n_parcels = len(parcels)
+    total_counts = np.bincount(parcel_id_raster[parcel_id_raster > 0], minlength=n_parcels + 1)
     counts = np.bincount(pids, minlength=n_parcels + 1)
     sums = np.bincount(pids, weights=ndvi_vals, minlength=n_parcels + 1)
     sums_sq = np.bincount(pids, weights=ndvi_vals * ndvi_vals, minlength=n_parcels + 1)
@@ -419,7 +420,9 @@ def main():
 
     for idx, p in enumerate(parcels, start=1):
         cnt = int(counts[idx])
-        if cnt < 5:
+        tot_cnt = int(total_counts[idx])
+        # Exigir cobertura >= 85% de píxeles Sentinel-2 válidos sin nubes ni cortes de órbita
+        if cnt < 20 or tot_cnt == 0 or (cnt / tot_cnt) < 0.85:
             continue
         mean_ndvi = float(sums[idx] / cnt)
         var_ndvi = max(0.0, float(sums_sq[idx] / cnt) - mean_ndvi * mean_ndvi)

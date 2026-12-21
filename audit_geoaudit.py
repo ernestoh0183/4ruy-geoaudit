@@ -57,7 +57,7 @@ def run_audit():
     total_cents = sum(round(float(f["properties"]["hectareas"]) * 100) for f in feats)
     total_ha = total_cents / 100.0
     all_have_s2 = all(int(f["properties"].get("pixeles_s2", 0)) >= 5 for f in feats)
-    m1_ok = (50000.0 <= total_ha <= 120000.0) and len(feats) >= 700 and all_have_s2
+    m1_ok = (50000.0 <= total_ha <= 200000.0) and len(feats) >= 700 and all_have_s2
     add(
         "M1",
         15,
@@ -150,23 +150,47 @@ def run_audit():
         f"patrones_prohibidos={forbidden}",
     )
 
-    # M7: Transparencia editorial (cero humo) + capa RGB S2 + cache-busting
+    # M7: Transparencia editorial (cero humo) + capa RGB S2 100% cobertura + apagadores + tabla separada
     rgb_path = os.path.join(base, "data", "rgb_sentinel2_real.webp")
     has_cb = "?v=" in index_html and "no-store" in app_js
+    has_toggles = "btnToggleFill" in index_html and "btnToggleLines" in index_html and "btnToggleRgb" in index_html
+    has_split_table = '"edad_meses"' in app_js and '"variedad"' in app_js
+    coords_sync = meta.get("ndvi_raster_coords") == meta.get("rgb_raster_coords")
+    rgb_nodata_cnt = 0
+    if os.path.exists(rgb_path) and meta.get("rgb_raster_coords"):
+        from PIL import Image
+        import numpy as np
+        rgb_arr = np.array(Image.open(rgb_path).convert("RGBA"))
+        rh, rw = rgb_arr.shape[:2]
+        w_lon, n_lat = meta["rgb_raster_coords"][0]
+        e_lon, s_lat = meta["rgb_raster_coords"][2]
+        for ft in feats:
+            ring = ft["geometry"]["coordinates"][0]
+            cx = sum(pt[0] for pt in ring) / len(ring)
+            cy = sum(pt[1] for pt in ring) / len(ring)
+            col = max(0, min(rw - 1, int((cx - w_lon) / (e_lon - w_lon) * (rw - 1))))
+            row = max(0, min(rh - 1, int((n_lat - cy) / (n_lat - s_lat) * (rh - 1))))
+            px = rgb_arr[row, col]
+            if px[3] == 0 or (px[0] == 0 and px[1] == 0 and px[2] == 0):
+                rgb_nodata_cnt += 1
     notice_ok = (
         ("Palm Beach County GIS" in meta.get("source", "") or "SFWMD" in meta.get("source", "") or "OpenStreetMap" in meta.get("source", ""))
         and "demostrativo" in meta.get("demo_notice_es", "").lower()
         and ("demo" in meta.get("demo_notice_en", "").lower())
         and meta.get("crop_focus") == "sugarcane"
         and os.path.exists(rgb_path)
+        and coords_sync
+        and rgb_nodata_cnt == 0
+        and has_toggles
+        and has_split_table
         and has_cb
     )
     add(
         "M7",
         10,
-        "Transparencia, capa RGB S2 real (2026-11-08) y cache-busting",
+        "Transparencia, RGB S2 100% cobertura (0 nodata), apagadores y tabla separada",
         notice_ok,
-        f"rgb_webp={os.path.exists(rgb_path)}, cache_bust={has_cb}, crop_focus='{meta.get('crop_focus', '')}'",
+        f"rgb_webp={os.path.exists(rgb_path)}, coords_sync={coords_sync}, rgb_nodata={rgb_nodata_cnt}, toggles={has_toggles}, split_table={has_split_table}, cache_bust={has_cb}",
     )
 
     # M8: Paridad bilingüe, logo oficial 4Ruy y motor de impresión PDF

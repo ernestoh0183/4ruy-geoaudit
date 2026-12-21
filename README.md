@@ -39,9 +39,10 @@ Un tablón dispara **Alerta Satelital** si cumple cualquiera de dos condiciones 
 ### C. Escala Discreta de NDVI Crudo en Caña (`0.1` en `0.1`) + Capa Ráster Real Sentinel-2
 Además del modo de discrepancias, el visor incluye:
 - **Modo «NDVI Crudo (0.1)»** en 7 tramos exactos: `< 0.30` (suelo/áreas despobladas, rojo) → `0.30–0.39` → `0.40–0.49` → `0.50–0.59` → `0.60–0.69` → `0.70–0.79` (alta actividad, verde) → `≥ 0.80` (vigor excelente, verde esmeralda).
-- **Capa extra «🟢 Ráster NDVI (S2)»:** superpone píxel a píxel la imagen ráster real de NDVI generada desde Sentinel-2 L2A (`data/ndvi_sentinel2_real.png`, `1600×1454 px`, **`190.1 KB`**) sin necesitar servidor de teselas.
-- **Capa extra «📷 RGB S2 (2026-11-08)»:** superpone la imagen satelital real en color natural (*True Color*, `data/rgb_sentinel2_real.webp`, `1600×1454 px`, **`78.6 KB`**) del mismo instante de la pasada Sentinel-2 para contrastar suelo desnudo, zafra reciente y vigor sin depender del mosaico de referencia Esri.
-- **Vista dual «🗺️ Mapa / 📋 Tabla»:** tabla interactiva ordenable por columna (`NDVI Real`, `CV %`, `Anomalía %`, `NDMI`, `Hectáreas`) con clic directo para volar al tablón en el mapa.
+- **Capa extra «🟢 Ráster NDVI (S2)»:** superpone píxel a píxel la imagen ráster real de NDVI generada desde Sentinel-2 L2A (`data/ndvi_sentinel2_real.png`, `1600×1454 px`, **`360.8 KB`**) sin necesitar servidor de teselas.
+- **Capa extra «📷 RGB S2 (2026-08-17)»:** superpone la imagen satelital real en color natural (*True Color*, `data/rgb_sentinel2_real.webp`, `1600×1454 px`, **`247.9 KB`**) de barrido completo (*full swath*, `0.48 %` nubes, cobertura `100 %` de los `1,389` polígonos sin cortes de órbita).
+- **Apagadores independientes de capas («⬡ Polígonos» / «◻ Bordes»):** permite apagar el relleno de polígonos o los bordes en 1 clic para contrastar libremente el RGB S2 y el ráster NDVI debajo.
+- **Vista dual «🗺️ Mapa / 📋 Tabla»:** tabla interactiva conectada a todos los filtros laterales, con columnas independientes y ordenables (`Variedad`, `Edad`, `Hectáreas`, `NDVI Real`, `CV %`, `Anomalía %`, `NDMI`) y clic directo para volar al tablón en el mapa.
 
 ---
 
@@ -69,9 +70,9 @@ Además del modo de discrepancias, el visor incluye:
 
 ## 5. Transparencia de Datos y Fechas (Cero Humo)
 
-- **Geometrías reales:** `763` parcelas catastrales agrícolas oficiales (`65,662.52 ha`) del *Palm Beach County Property Appraiser / GIS* (`PROPERTY_USE LIKE 'AG Classification CROP%'`, dominio público) en el cinturón cañero del *Everglades Agricultural Area (FL)*.
-- **Estadísticas, ráster NDVI y RGB 100 % reales:** calculados directamente de la escena **Sentinel-2 L2A `S2C_17RNK_20261108_0_L2A`** (**`2026-11-08`**, `0.14 %` nubes; rango NDVI real por parcela `0.061 – 0.872`, mediana `0.764`; NDMI mediana `0.251`).
-- **Mapa satelital de fondo (Esri World Imagery):** **es únicamente una imagen base de referencia** — no corresponde al día de hoy ni a la misma fecha de la pasada Sentinel-2 del `2026-11-08`.
+- **Geometrías reales:** `1,389` parcelas catastrales agrícolas oficiales (`142,052.08 ha`) del *Palm Beach County Property Appraiser / GIS* (`PROPERTY_USE LIKE 'AG Classification CROP%'`, dominio público) en el cinturón cañero del *Everglades Agricultural Area (FL)*.
+- **Estadísticas, ráster NDVI y RGB 100 % reales:** calculados directamente de la escena de barrido completo **Sentinel-2 L2A `S2C_17RNK_20260817_0_L2A`** (**`2026-08-17`**, `0.48 %` nubes, `0` parcelas con *nodata* en RGB; rango NDVI real `0.086 – 0.884`, mediana `0.775`; NDMI mediana `0.300`).
+- **Mapa satelital de fondo (Esri World Imagery):** **es únicamente una imagen base de referencia** — no corresponde al día de hoy ni a la misma fecha de la pasada Sentinel-2 del `2026-08-17`.
 - **Edad fenológica y muestreos de campo:** escenario operativo demostrativo claramente identificado para ilustrar el cruce de la matriz de 4 discrepancias.
 
 ---
