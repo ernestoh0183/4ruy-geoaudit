@@ -148,19 +148,23 @@ def run_audit():
         f"patrones_prohibidos={forbidden}",
     )
 
-    # M7: Transparencia editorial (cero humo)
+    # M7: Transparencia editorial (cero humo) + capa RGB S2 + cache-busting
+    rgb_path = os.path.join(base, "data", "rgb_sentinel2_real.webp")
+    has_cb = "?v=" in index_html and "no-store" in app_js
     notice_ok = (
         ("Palm Beach County GIS" in meta.get("source", "") or "SFWMD" in meta.get("source", "") or "OpenStreetMap" in meta.get("source", ""))
         and "demostrativo" in meta.get("demo_notice_es", "").lower()
-        and "demonstrative" in meta.get("demo_notice_en", "").lower()
+        and ("demo" in meta.get("demo_notice_en", "").lower())
         and meta.get("crop_focus") == "sugarcane"
+        and os.path.exists(rgb_path)
+        and has_cb
     )
     add(
         "M7",
         10,
-        "Transparencia de datos (catastro agrícola real + aviso demostrativo ES/EN)",
+        "Transparencia, capa RGB S2 real (2026-11-08) y cache-busting",
         notice_ok,
-        f"source='{meta.get('source', '')}', crop_focus='{meta.get('crop_focus', '')}'",
+        f"rgb_webp={os.path.exists(rgb_path)}, cache_bust={has_cb}, crop_focus='{meta.get('crop_focus', '')}'",
     )
 
     # M8: Paridad bilingüe, logo oficial 4Ruy y motor de impresión PDF

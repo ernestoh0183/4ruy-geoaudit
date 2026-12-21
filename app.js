@@ -2,6 +2,8 @@
 (() => {
   "use strict";
 
+  const APP_BUILD = "20261221";
+
   const I18N = {
     es: {
       appTitle: "GeoAudit — Monitor de Discrepancias",
@@ -44,9 +46,15 @@
       byodGeo: "1. Polígonos (.geojson)",
       byodCsv: "2. Cruce Satélite/Campo opcional (.csv)",
       restoreDemo: "↩ Volver a Demo Caña",
-      baseSat: "🛰️ Satélite",
+      baseSat: "🛰️ Satélite (Ref)",
       baseLight: "🗺️ Mapa Claro",
+      rgbBtn: "📷 RGB S2 (2026-11-08)",
       rasterBtn: "🟢 Ráster NDVI (S2)",
+      viewMap: "🗺️ Mapa",
+      viewTable: "📋 Tabla",
+      tblTitle: "Vista de Tabla Operativa",
+      tblSub: "Haz clic en una columna para ordenar o en una fila para volar al tablón en el mapa.",
+      tblBackMap: "🗺️ Volver al Mapa",
       lotsWord: "lotes",
       auditPrefix: "✓ Auditoría:",
       repTitle: "Informe Ejecutivo de Discrepancias (Satélite vs. Campo)",
@@ -137,9 +145,15 @@
       byodGeo: "1. Parcels (.geojson)",
       byodCsv: "2. Optional Satellite/Field join (.csv)",
       restoreDemo: "↩ Restore Cane Demo",
-      baseSat: "🛰️ Satellite",
+      baseSat: "🛰️ Satellite (Ref)",
       baseLight: "🗺️ Light Map",
+      rgbBtn: "📷 S2 RGB (2026-11-08)",
       rasterBtn: "🟢 NDVI Raster (S2)",
+      viewMap: "🗺️ Map",
+      viewTable: "📋 Table",
+      tblTitle: "Operational Table View",
+      tblSub: "Click any column header to sort, or click a row to zoom straight to that block on the map.",
+      tblBackMap: "🗺️ Back to Map",
       lotsWord: "parcels",
       auditPrefix: "✓ Math Audit:",
       repTitle: "Executive Discrepancy Report (Satellite vs. Field)",
@@ -201,8 +215,12 @@
   const state = {
     lang: "es",
     mode: "discrepancy", // "discrepancy" | "ndvi"
+    viewMode: "map", // "map" | "table"
     basemap: "sat", // "sat" | "light"
+    showRgbRaster: false,
     showNdviRaster: false,
+    sortCol: "discrepancia",
+    sortDir: "asc",
     demoData: null,
     rawData: null,
     filteredFeatures: [],
@@ -337,35 +355,63 @@
     ];
   }
 
-  function mountNdviRasterLayer() {
+  function mountS2Rasters() {
     const map = state.map;
-    if (!map || !state.rawData || !state.rawData.metadata) return;
-    const url = state.rawData.metadata.ndvi_raster_url;
-    const coords = state.rawData.metadata.ndvi_raster_coords;
-    if (!url || !coords || state.isCustomData) return;
+    if (!map || !state.rawData || !state.rawData.metadata || state.isCustomData) return;
+    const m = state.rawData.metadata;
 
-    if (!map.getSource("s2-ndvi-raster")) {
-      map.addSource("s2-ndvi-raster", {
-        type: "image",
-        url,
-        coordinates: coords,
-      });
-      map.addLayer(
-        {
-          id: "s2-ndvi-raster-layer",
-          type: "raster",
-          source: "s2-ndvi-raster",
-          paint: { "raster-opacity": 0.88, "raster-resampling": "nearest" },
-          layout: { visibility: state.showNdviRaster ? "visible" : "none" },
-        },
-        map.getLayer("parcels-fill") ? "parcels-fill" : undefined
-      );
-    } else {
-      map.setLayoutProperty(
-        "s2-ndvi-raster-layer",
-        "visibility",
-        state.showNdviRaster ? "visible" : "none"
-      );
+    // 1. Real Sentinel-2 True-Color RGB (2026-11-08)
+    if (m.rgb_raster_url && m.rgb_raster_coords) {
+      if (!map.getSource("s2-rgb-raster")) {
+        map.addSource("s2-rgb-raster", {
+          type: "image",
+          url: `${m.rgb_raster_url}?v=${APP_BUILD}`,
+          coordinates: m.rgb_raster_coords,
+        });
+        map.addLayer(
+          {
+            id: "s2-rgb-raster-layer",
+            type: "raster",
+            source: "s2-rgb-raster",
+            paint: { "raster-opacity": 1.0 },
+            layout: { visibility: state.showRgbRaster ? "visible" : "none" },
+          },
+          map.getLayer("parcels-fill") ? "parcels-fill" : undefined
+        );
+      } else {
+        map.setLayoutProperty(
+          "s2-rgb-raster-layer",
+          "visibility",
+          state.showRgbRaster ? "visible" : "none"
+        );
+      }
+    }
+
+    // 2. Real Sentinel-2 Pixel-Level NDVI Raster (2026-11-08)
+    if (m.ndvi_raster_url && m.ndvi_raster_coords) {
+      if (!map.getSource("s2-ndvi-raster")) {
+        map.addSource("s2-ndvi-raster", {
+          type: "image",
+          url: `${m.ndvi_raster_url}?v=${APP_BUILD}`,
+          coordinates: m.ndvi_raster_coords,
+        });
+        map.addLayer(
+          {
+            id: "s2-ndvi-raster-layer",
+            type: "raster",
+            source: "s2-ndvi-raster",
+            paint: { "raster-opacity": 0.88, "raster-resampling": "nearest" },
+            layout: { visibility: state.showNdviRaster ? "visible" : "none" },
+          },
+          map.getLayer("parcels-fill") ? "parcels-fill" : undefined
+        );
+      } else {
+        map.setLayoutProperty(
+          "s2-ndvi-raster-layer",
+          "visibility",
+          state.showNdviRaster ? "visible" : "none"
+        );
+      }
     }
   }
 
@@ -383,7 +429,7 @@
       map.setPaintProperty("parcels-fill", "fill-color", getFillColorExpr());
       map.setPaintProperty("parcels-fill", "fill-opacity", getFillOpacityExpr());
       map.setPaintProperty("parcels-line", "line-color", getLineColorExpr());
-      mountNdviRasterLayer();
+      mountS2Rasters();
       return;
     }
 
@@ -397,7 +443,7 @@
         "fill-opacity": getFillOpacityExpr(),
       },
     });
-    mountNdviRasterLayer();
+    mountS2Rasters();
     map.addLayer({
       id: "parcels-line",
       type: "line",
@@ -518,6 +564,86 @@
 
     updateKpis(baseList, state.filteredFeatures);
     if (state.mapLoaded) mountParcelLayers();
+    if (state.viewMode === "table") renderTableView();
+    const btnTbl = document.getElementById("btnViewTable");
+    if (btnTbl) btnTbl.textContent = `${t().viewTable} (${state.filteredFeatures.length})`;
+  }
+
+  function renderTableView() {
+    const L = t();
+    const isEs = state.lang === "es";
+    const cols = [
+      { key: "lote_id", label: isEs ? "Tablón" : "Block" },
+      { key: "zona_es", label: isEs ? "Zona / Supervisor" : "Zone / Supervisor" },
+      { key: "variedad", label: isEs ? "Variedad · Edad" : "Variety · Age" },
+      { key: "hectareas", label: isEs ? "Hectáreas" : "Hectares" },
+      { key: "ndvi_actual", label: isEs ? "NDVI Real" : "Real NDVI" },
+      { key: "ndvi_anomalia_pct", label: isEs ? "Anom. Edad" : "Age Anom." },
+      { key: "cv_ndvi_pct", label: "CV NDVI" },
+      { key: "ndmi_actual", label: "NDMI" },
+      { key: "dias_sin_visita", label: isEs ? "Días" : "Days" },
+      { key: "discrepancia", label: isEs ? "Discrepancia" : "Discrepancy" },
+    ];
+
+    document.getElementById("dataTableHead").innerHTML = cols
+      .map((c) => {
+        const arrow = state.sortCol === c.key ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
+        return `<th data-sort="${c.key}">${c.label}${arrow}</th>`;
+      })
+      .join("");
+
+    const mult = state.sortDir === "asc" ? 1 : -1;
+    const sorted = [...state.filteredFeatures].sort((a, b) => {
+      const pa = a.properties;
+      const pb = b.properties;
+      const k = state.sortCol;
+      if (k === "discrepancia") {
+        const d = (PRIORITY_RANK[pa.discrepancia] || 9) - (PRIORITY_RANK[pb.discrepancia] || 9);
+        return d !== 0 ? d * mult : (Number(pb.hectareas) - Number(pa.hectareas));
+      }
+      if (typeof pa[k] === "number" || ["hectareas", "ndvi_actual", "ndvi_anomalia_pct", "cv_ndvi_pct", "ndmi_actual", "dias_sin_visita"].includes(k)) {
+        return (Number(pa[k] || 0) - Number(pb[k] || 0)) * mult;
+      }
+      return String(pa[k] || "").localeCompare(String(pb[k] || "")) * mult;
+    });
+
+    document.getElementById("dataTableBody").innerHTML = sorted
+      .map((f) => {
+        const p = f.properties;
+        const z = isEs ? p.zona_es : p.zona_en;
+        const crop = isEs ? p.cultivo_es : p.cultivo_en;
+        const ageTxt = p.edad_meses ? ` (${p.edad_meses} m)` : "";
+        return `
+          <tr data-jump-lot="${p.lote_id}">
+            <td><strong style="color:#0052ff; text-decoration:underline;">${p.lote_id}</strong></td>
+            <td>${z} · ${p.supervisor}</td>
+            <td>${crop}${ageTxt}</td>
+            <td><strong>${fmtNum(p.hectareas, 2)} ha</strong></td>
+            <td>${Number(p.ndvi_actual).toFixed(3)}</td>
+            <td style="color:${Number(p.ndvi_anomalia_pct) <= -12 ? "#dc2626" : "#334155"}; font-weight:600;">${Number(p.ndvi_anomalia_pct).toFixed(1)} %</td>
+            <td style="color:${Number(p.cv_ndvi_pct || 0) >= 20 ? "#d97706" : "#334155"}; font-weight:600;">${Number(p.cv_ndvi_pct || 0).toFixed(1)} %</td>
+            <td>${Number(p.ndmi_actual).toFixed(3)}</td>
+            <td>${p.dias_sin_visita} d</td>
+            <td><span class="badge badge-${p.discrepancia}">${L.quadLabels[p.discrepancia]}</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    const isTbl = mode === "table";
+    document.getElementById("btnViewMap").classList.toggle("active", !isTbl);
+    document.getElementById("btnViewTable").classList.toggle("active", isTbl);
+    document.getElementById("tableView").style.display = isTbl ? "flex" : "none";
+    document.getElementById("basemapBar").style.display = isTbl ? "none" : "flex";
+    document.getElementById("mapLegend").style.display = isTbl ? "none" : "";
+    if (isTbl) {
+      renderTableView();
+    } else if (state.map) {
+      setTimeout(() => state.map.resize(), 60);
+    }
   }
 
   function updateKpis(baseList, visibleList) {
@@ -669,8 +795,20 @@
     document.getElementById("btnRestoreDemo").textContent = L.restoreDemo;
     document.getElementById("btnBaseSat").textContent = L.baseSat;
     document.getElementById("btnBaseLight").textContent = L.baseLight;
+    const rgbb = document.getElementById("btnToggleRgb");
+    if (rgbb) rgbb.textContent = L.rgbBtn;
     const rb = document.getElementById("btnToggleRaster");
     if (rb) rb.textContent = L.rasterBtn;
+    const vm = document.getElementById("btnViewMap");
+    if (vm) vm.textContent = L.viewMap;
+    const vt = document.getElementById("btnViewTable");
+    if (vt) vt.textContent = `${L.viewTable} (${state.filteredFeatures.length})`;
+    const tt = document.getElementById("t-tbl-title");
+    if (tt) tt.textContent = L.tblTitle;
+    const tm = document.getElementById("tblMeta");
+    if (tm) tm.textContent = L.tblSub;
+    const tb = document.getElementById("btnTblBackMap");
+    if (tb) tb.textContent = L.tblBackMap;
     document.getElementById("repTitle").textContent = L.repTitle;
     document.getElementById("repTableTitle").textContent = L.repTableTitle;
     document.getElementById("btnCloseReport").textContent = L.repClose;
@@ -943,11 +1081,50 @@
       state.map.once("styledata", () => mountParcelLayers());
     });
 
+    document.getElementById("btnToggleRgb").addEventListener("click", () => {
+      state.showRgbRaster = !state.showRgbRaster;
+      document.getElementById("btnToggleRgb").classList.toggle("btn-primary", state.showRgbRaster);
+      if (state.mapLoaded) mountParcelLayers();
+    });
+
     document.getElementById("btnToggleRaster").addEventListener("click", () => {
       state.showNdviRaster = !state.showNdviRaster;
       document.getElementById("btnToggleRaster").classList.toggle("btn-primary", state.showNdviRaster);
       if (state.mapLoaded) mountParcelLayers();
       renderLegend();
+    });
+
+    document.getElementById("btnViewMap").addEventListener("click", () => setViewMode("map"));
+    document.getElementById("btnViewTable").addEventListener("click", () => setViewMode("table"));
+    document.getElementById("btnTblBackMap").addEventListener("click", () => setViewMode("map"));
+    document.getElementById("btnTblCsv").addEventListener("click", exportCsv);
+
+    document.getElementById("dataTableHead").addEventListener("click", (e) => {
+      const th = e.target.closest("th[data-sort]");
+      if (!th) return;
+      const col = th.getAttribute("data-sort");
+      if (state.sortCol === col) {
+        state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+      } else {
+        state.sortCol = col;
+        state.sortDir = col === "lote_id" || col === "discrepancia" || col === "zona_es" ? "asc" : "desc";
+      }
+      renderTableView();
+    });
+
+    document.getElementById("dataTableBody").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr[data-jump-lot]");
+      if (!tr) return;
+      const lid = tr.getAttribute("data-jump-lot");
+      const feat = state.filteredFeatures.find((f) => f.properties.lote_id === lid);
+      if (!feat) return;
+      setViewMode("map");
+      state.selectedFeature = feat;
+      if (state.mapLoaded) {
+        state.map.setFilter("parcels-selected", ["==", ["get", "lote_id"], lid]);
+        fitToFeatures([feat]);
+      }
+      renderInspector();
     });
 
     document.getElementById("btnLang").addEventListener("click", () => {
@@ -1125,7 +1302,7 @@
 
   async function init() {
     bindEvents();
-    const res = await fetch("data/lotes_demo.geojson");
+    const res = await fetch(`data/lotes_demo.geojson?v=${APP_BUILD}`, { cache: "no-store" });
     const data = await res.json();
     state.demoData = data;
     state.rawData = data;
