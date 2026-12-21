@@ -102,9 +102,10 @@ def run_audit():
         f"drift_cuadrantes={drift_ha:.2f} ha, drift_metadata={meta_drift:.2f} ha",
     )
 
-    # M4: Determinismo total de 3 ecuaciones (curva edad, uniformidad CV NDVI y matriz de 4 discrepancias)
+    # M4: Determinismo total de 3 ecuaciones + verosimilitud física radiométrica (max NDVI <= 0.92, sin doble offset)
     mismatches = 0
     formula_errs = 0
+    max_ndvi = max(float(f["properties"]["ndvi_actual"]) for f in feats)
     for f in feats:
         p = f["properties"]
         exp_anom = round(((float(p["ndvi_actual"]) - float(p["ndvi_historico"])) / float(p["ndvi_historico"])) * 100.0, 1)
@@ -115,12 +116,13 @@ def run_audit():
         if p["discrepancia"] != expected:
             mismatches += 1
     all_4_present = len(bucket_cents) == 4
+    phys_ok = max_ndvi <= 0.92
     add(
         "M4",
         15,
-        "Fórmulas exactas (Edad vs. NDVI, Uniformidad σ/CV y 4 cuadrantes)",
-        mismatches == 0 and formula_errs == 0 and all_4_present,
-        f"formula_errs={formula_errs}, mismatches={mismatches}, cuadrantes_activos={len(bucket_cents)}/4",
+        "Fórmulas exactas + verosimilitud física radiométrica (max NDVI ≤ 0.92)",
+        mismatches == 0 and formula_errs == 0 and all_4_present and phys_ok,
+        f"max_ndvi={max_ndvi:.3f}, formula_errs={formula_errs}, mismatches={mismatches}, cuadrantes={len(bucket_cents)}/4",
     )
 
     # M5: Peso ligero para Webhosting compartido ($0) + capa ráster Sentinel-2 real

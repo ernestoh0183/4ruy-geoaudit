@@ -227,12 +227,18 @@ def read_sentinel2_window(item, bbox_wgs84):
             win_scl = from_bounds(*utm_bounds, transform=src_scl.transform)
             scl = src_scl.read(1, window=win_scl, out_shape=(out_h, out_w), resampling=Resampling.nearest)
 
-    # Máscara de nubes/sombras/nodata: SCL válidos = 4 (vegetación), 5 (suelo desnudo), 6 (agua), 7 (unclassified)
+    # NOTA RADIOMETRICA CRITICA (AWS Earth Search sentinel-cogs PB04+):
+    # Los píxeles COG de sentinel-cogs ya vienen con el offset -1000 aplicado (RED DN ~200-700,
+    # NIR DN ~700-3600), aunque el JSON STAC siga reportando raster:bands.offset = -0.1.
+    # Detectar automáticamente: solo aplicar offset si la mediana de RED > 1000.
     valid = (red_dn > 0) & (nir_dn > 0) & np.isin(scl, [4, 5, 7])
+    red_med = float(np.median(red_dn[valid])) if np.any(valid) else 0.0
+    use_off = red_off if (red_off < 0 and red_med > 1000.0) else 0.0
+    print(f"      -> Verificación radiométrica: RED mediana={red_med:.1f} -> offset efectivo={use_off}")
 
-    red_ref = np.clip(red_dn * red_scale + red_off, 0.0001, 1.0)
-    nir_ref = np.clip(nir_dn * nir_scale + nir_off, 0.0001, 1.0)
-    swir_ref = np.clip(swir_dn * swir_scale + swir_off, 0.0001, 1.0)
+    red_ref = np.clip(red_dn * red_scale + use_off, 0.0001, 1.0)
+    nir_ref = np.clip(nir_dn * nir_scale + use_off, 0.0001, 1.0)
+    swir_ref = np.clip(swir_dn * swir_scale + use_off, 0.0001, 1.0)
 
     ndvi = np.where(valid, (nir_ref - red_ref) / (nir_ref + red_ref), np.nan).astype(np.float32)
     ndmi = np.where(valid & (swir_dn > 0), (nir_ref - swir_ref) / (nir_ref + swir_ref), np.nan).astype(np.float32)
@@ -549,6 +555,8 @@ def main():
             "center": [round(med_x, 5), round(med_y, 5)],
             "ndvi_raster_url": "data/ndvi_sentinel2_real.png",
             "ndvi_raster_coords": raster_coords,
+            "rgb_raster_url": "data/rgb_sentinel2_real.webp",
+            "rgb_raster_coords": raster_coords,
         },
         "features": features,
     }

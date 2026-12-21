@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const APP_BUILD = "20261221";
+  const APP_BUILD = "20261221b";
 
   const I18N = {
     es: {
